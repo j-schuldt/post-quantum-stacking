@@ -1,442 +1,1015 @@
 \documentclass[11pt]{article}
-
-% Packages
 \usepackage[T1]{fontenc}
-\usepackage[utf8]{inputenc}
-\usepackage[margin=1in]{geometry}
+\usepackage[a4paper,margin=1in]{geometry}
 \usepackage{microtype}
-\usepackage{amsmath,amssymb,amsthm,mathtools}
-\usepackage{enumitem,booktabs,graphicx,algorithm,algpseudocode,xcolor}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
-\usepackage[nameinlink,noabbrev]{cleveref}
 
-% Bibliography
-\usepackage[backend=biber]{biblatex}
-\addbibresource{cryptobib/abbrev3.bib}
-\addbibresource{cryptobib/crypto.bib}
-\addbibresource{investigation.bib}
-
-% Theorem environments
 \theoremstyle{plain}
-\newtheorem{theorem}{Theorem}[section]
-\newtheorem{lemma}[theorem]{Lemma}
-\newtheorem{proposition}[theorem]{Proposition}
-\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}{Proposition}[section]
+\newtheorem{theorem}[proposition]{Theorem}
+\newtheorem{lemma}[proposition]{Lemma}
 \theoremstyle{definition}
-\newtheorem{definition}[theorem]{Definition}
-\theoremstyle{remark}
-\newtheorem{remark}[theorem]{Remark}
+\newtheorem{definition}{Definition}[section]
 
-% Math macros
-\newcommand{\secpar}{\lambda}
-\newcommand{\bits}{\{0,1\}}
-\newcommand{\getsr}{\mathrel{\overset{\$}{\leftarrow}}}
-\newcommand{\negl}{\operatorname{negl}}
-\newcommand{\poly}{\operatorname{poly}}
-\newcommand{\Adv}{\operatorname{Adv}}
-\newcommand{\A}{\mathcal A}
-\newcommand{\B}{\mathcal B}
-\newcommand{\F}{\mathbb F}
-\newcommand{\Ftwo}{\mathbb F_2}
-\newcommand{\bad}{\perp}
-\newcommand{\Enc}{\mathsf{Enc}}
-\newcommand{\Dec}{\mathsf{Dec}}
-\newcommand{\Gen}{\mathsf{FGen}}
-\newcommand{\Punc}{\mathsf{FPunc}}
-\newcommand{\Rec}{\mathsf{FRec}}
-\newcommand{\Ser}{\mathsf{ser}}
-\DeclarePairedDelimiter{\abs}{\lvert}{\rvert}
-\DeclarePairedDelimiter{\norm}{\lVert}{\rVert}
-
-% Algorithmic macros
-\setlist{nosep}
-\emergencystretch=2em
-
-% Title and author
-\title{Post-Quantum Stacking:\\C0 Formal Specification}
-\author{}
-\date{}
-
+\newcommand{\Setup}{\mathsf{Setup}}
+\newcommand{\Commit}{\mathsf{Commit}}
+\newcommand{\Open}{\mathsf{Open}}
+\newcommand{\Verify}{\mathsf{Verify}}
+\newcommand{\params}{\mathsf{par}}
+\newcommand{\aux}{\mathsf{aux}}
+\newcommand{\M}{\mathcal{M}}
 
 \begin{document}
-\maketitle
-\begin{center}
-\textbf{C0 is insecure. It does not achieve index hiding.}\\[3pt]
-\href{https://github.com/j-schuldt/research-notes/blob/main/reports/Post-Quantum\%20Stacking/2026-10-24-c0-specification-and-investigation-cleanup.md}{Work report: preserved investigation, attacks, and limitations}
-\end{center}
+\begin{center}\LARGE Post-Quantum Stacking\end{center}
 
-\section{Parameters and types}\label{sec:types}
-Let $\lambda\geq1$ be the computational security parameter and the raw
-forest-block length, $h\geq1$ the value length, $n\geq2$ the number of entries,
-$q=\lceil\log_2 n\rceil\leq\lambda$, $m=\lceil h/\lambda\rceil$, and $t=m+1$.
-Indices are zero-based: $[v]=\{0,\ldots,v-1\}$ for positive integers $v$.
-Let $D,\tau\geq1$ be tree parameters, $N=2^D$, and $M=\tau D$.
-Generation costs include $2^\tau$ pre-tree leaves; an asymptotic parameter
-family intended to be efficient must have $2^\tau+\tau2^D$ polynomially
-bounded in $\lambda$ and the public input length.
-The evaluation field is $\F=\mathbb F_{2^\kappa}$ with a fixed irreducible
-polynomial, fixed binary basis, and canonical field-element serialization;
-$Q=|\F|=2^\kappa$. The parameters $\kappa$ and $\lambda$ are distinct.
-Set $K=t\lambda$. Fix a salt length $s$ and digest length $\ell$.
+\section{Preliminaries}\label{sec:preliminaries}
 
-\paragraph{Encoding.}
-$\Enc(x,i)=\mathbf w\in\Ftwo^K$ splits $x\in\bits^h$ into $m$ consecutive
-$\lambda$-bit blocks, zero-pads the last block, and appends a separate
-$\lambda$-bit block containing the $q$ low-to-high bits of $i$, followed
-by zeros. Let $\mathbf w_a\in\Ftwo^\lambda$ be block $a$.
-$\Dec$ checks all padding bits and checks $i<n$; otherwise it returns
-$\bad$. The index is never reduced modulo $n$.
-Let $z=(z_1,\ldots,z_K)$ denote the corresponding formal variables over $\F$;
-$x_u$ and $b_r$ refer to their specified positions.
+\paragraph{Notation.}
+Let $\lambda$ denote the security parameter. For a positive integer $n$,
+write $[n]=\{0,\ldots,n-1\}$ and denote the entry of a vector $X$ at
+index $i\in[n]$ by $X[i]$. We write $y\gets A(x)$ for the output of
+algorithm $A$ on input $x$, using fresh randomness if $A$ is randomized.
+All probabilistic polynomial-time (PPT) algorithms are uniform and
+receive $1^\lambda$ implicitly.
 
-\paragraph{Coordinatewise field evaluations.}
-In the bit-polynomial interpretation, an affine evaluation of a block is a
-vector in $\F^\lambda$, not one packed element of $\F$:
-\begin{equation}\label{eq:typed}
- \mathbf A_a=\sum_{s'=1}^M\alpha_{s'}\boldsymbol\sigma^{(0)}_{a,s'}
- \in\F^\lambda,\qquad
- \mathbf v_a=\mathbf A_a+\Delta\mathbf w_a.
-\end{equation}
-Here binary shares are embedded coordinatewise in $\F^\lambda$.
-This retains $t$ forests; it does not introduce a forest per bit.
+\subsection{Sigma protocols and Sigma arguments}\label{sec:sigma}
 
-\paragraph{Random functions and serialization.}
-Reserve separate domains for tree expansion, leaf hashing, and the global
-digest. Additional challenge domains from the source remain reserved and
-unused in this interactive specification. All inputs encode the protocol
-identifier, parameter encoding, salt, forest index, tree index, node position,
-and role where applicable. $\Ser$ is injective and length-delimited.
-A hash digest has $\ell$ bits. The domains are independent random functions.
-
-\section{Concrete correlated-forest algorithms}\label{sec:forest}
-C0 uses separate forests for the $t$ witness blocks. Tree generation and
-puncturing use the basic independent-forest layout of Huth--Joux
-Sections 2.4, 3.1, and 3.3, Figures 3, 7, and 8~\cite{investigation:HJ}.
-Every witness block is the directly correlated part of its own forest;
-no offset extension or additional $\mathbf y,z$ response is used.
-
-\subsection{Node generation, numbering, and folds}
-All nodes are $\lambda$-bit strings. Tree $j=\mathsf{pre}$ has depth $\tau$;
-tree $j\in[\tau]$ has depth $D$. A node at level $l$ and position
-$p\in[2^l]$ is $T_{a,j}[l,p]$; level zero is unused. Given two level-one
-nodes $(r_0,r_1)$, define $\mathsf{Tree}(a,j,L,r_0,r_1)$ by setting
-$T[1,0]=r_0,T[1,1]=r_1$ and, for $1\leq l<L$, setting
-\begin{align}
- T[l+1,2p]&=H_{\rm node}(\Ser(par,\mathsf{salt},a,j,l,p,T[l,p])),\label{eq:expand}\\
- T[l+1,2p+1]&=T[l,p]\oplus T[l+1,2p].\nonumber
-\end{align}
-$H_{\rm node}$ has output length $\lambda$. There is no expansion of the
-unused root and no check involving a root value. To expand a disclosed
-subtree root, apply the same rule at its original absolute labels.
-The XOR of all descendants at any level equals the subtree-root value.
-
-For $y=(y_k)_{k\in[2^L]}$ define
-\[
- \mathsf{Fold}_{r}^{(b)}(y)=\bigoplus_{k:\operatorname{bit}_r(k)=b}y_k,
- \qquad 0\leq r<L,
-\]
-where $\operatorname{bit}_0$ is least significant. Thus the most significant
-fold ($r=L-1$) equals the two level-one nodes when folding generated leaves.
-
-\subsection{Generation and commitment}
-Sample $\mathsf{salt}\getsr\bits^{2\lambda}$ and independent
-$R_a\getsr\bits^\lambda$ for $1\leq a\leq t$.
-For each block $\mathbf w_a$:
-\begin{enumerate}
-\item Generate $T_{a,\mathsf{pre}}=\mathsf{Tree}
-(a,\mathsf{pre},\tau,R_a,R_a\oplus\mathbf w_a)$ with leaves $p_{a,k}$.
-\item For each $j\in[\tau]$ compute
-$r_{a,j}^{(b)}=\mathsf{Fold}_{j}^{(b)}(p_a)$ and generate
-$T_{a,j}=\mathsf{Tree}(a,j,D,r_{a,j}^{(0)},r_{a,j}^{(1)})$.
-Denote its leaves by $u_{a,j,k}$.
-\item Compute the binary share vectors and leaf digests
-\begin{align}
- \boldsymbol\sigma_{a,j,r}^{(b)}
-    &=\mathsf{Fold}_{r}^{(b)}((u_{a,j,k})_k),\label{eq:fold}\\
- C_{a,j,k}&=H_{\rm leaf}(\Ser(par,\mathsf{salt},a,j,k,u_{a,j,k})),\nonumber\\
- \chi_{a,j}&=\bigoplus_k C_{a,j,k},\nonumber\\
- B_{a,j,r}^{(b)}&=\mathsf{Fold}_{r}^{(b)}((C_{a,j,k})_k).\label{eq:hashfold}
-\end{align}
-$H_{\rm leaf}$ has $2\lambda$-bit output, retaining the explicit leaf
-commitment size used in Huth--Joux's basic Figure 3. We use its commitment
-output only, rather than its additional $\mathbf y,z$ expansion outputs.
+\begin{definition}[$\Sigma$-protocol]\label{def:sigma}
+Let $R$ be an NP relation. A $\Sigma$-protocol $\Pi=(A,Z,V)$ for $R$
+is a three-move public-coin protocol with first-message space $\mathcal F$,
+finite challenge space $\mathcal E$ with $|\mathcal E|\geq 2$, and
+response space $\mathcal Z$. On common input $y$ and private input $w$
+with $R(y,w)=1$, the parties proceed as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+  \item The prover samples a random tape $r$ and sends $a=A(y,w;r)$.
+  \item The verifier sends a uniformly random $e\in\mathcal E$.
+  \item The prover sends $z=Z(y,w,e;r)$ using the same tape $r$.
 \end{enumerate}
-With lexicographic tuple order $(a,j,r,b)$, compute
-\begin{align}
- d_{\rm com}&=H_{\rm com}\bigl(\Ser(par,\mathsf{salt},
-             (B_{a,j,r}^{(b)})_{a,j,r,b},(\chi_{a,j})_{a,j})\bigr),\nonumber\\
- c&=(\mathsf{salt},(\chi_{a,j})_{a,j},d_{\rm com}).\label{eq:commitment}
-\end{align}
-Here $H_{\rm com}$ has output length $2\lambda$ (so $\ell=2\lambda$ for this
-instantiation). The global hash extends Figure 3's folded-commitment digest
-to all forest indices. Its parameter prefix and explicit serialization are
-specified domain-separation choices; this is not a verbatim transcription.
-Retain $aux=(x,i,\mathbf w,(T_{a,\mathsf{pre}},(T_{a,j})_j)_a,c)$;
-all folds can be recomputed. No input or hash query uses $X$.
-For honest generation,
-\begin{equation}\label{eq:total}
- \bigoplus_k u_{a,j,k}=r_{a,j}^{(0)}\oplus r_{a,j}^{(1)}=\mathbf w_a,
- \qquad
- \boldsymbol\sigma_{a,j,r}^{(0)}\oplus
- \boldsymbol\sigma_{a,j,r}^{(1)}=\mathbf w_a.
-\end{equation}
-These are honest invariants, not restrictions on a malicious committer.
-
-\subsection{Puncturing}
-For a tree of depth $L$ and leaf $k^*$, its punctured key consists of the
-$L$ sibling nodes along the path to $k^*$, one at each level $1,\ldots,L$.
-If $p_l=\lfloor k^*/2^{L-l}\rfloor$, the level-$l$ sibling is
-$T[l,p_l\mathbin{\mathsf{xor}}1]$. Node labels are implicit in $k^*$.
-
-Given $J=(k_j^*)_{j\in[\tau]}\in([2^D])^\tau$, set
-\begin{equation}\label{eq:prechallenge}
- \eta_j=\operatorname{bit}_{D-1}(k_j^*),\qquad
- p^*=\sum_{j=0}^{\tau-1}\eta_j2^j.
-\end{equation}
-For each forest $a$, $\Punc(aux,J)$ sends the full $\tau$-node
-pre-tree key punctured at $p^*$, and the second-level sibling nodes at
-levels $2,\ldots,D$ for each $j$.
-The omitted level-one sibling is recovered from pre-tree folding.
-Write the resulting response as
-\[
- \rho=(K_{a,\mathsf{pre}},(K_{a,j}^{\rm trunc})_{j\in[\tau]})_{1\leq a\leq t}.
-\]
-It contains exactly $t(\tau+\tau(D-1))=tM$ node strings, including the
-boundary cases $D=1$ and $\tau=1$. No fresh opening randomness is sampled.
-
-\subsection{Reconstruction and rejection conditions}
-$\Rec(par,c,J,\rho)$ executes the following deterministic procedure.
-\begin{enumerate}
-\item Check the canonical encoding of $c,J,\rho$, all lengths and bounds,
-and the exact number of nodes; reject malformed or trailing data.
-For each $a$, expand the pre-tree sibling subtrees at their original labels.
-These partition $[2^\tau]\setminus\{p^*\}$; reject duplicate, missing,
-or unauthorized leaves. This is a structural parsing check.
-\item For each $j$ compute the known pre-tree half
-\[
- \widehat r_{a,j}^{(1-\eta_j)}=
- \bigoplus_{k:\operatorname{bit}_j(k)=1-\eta_j}p_{a,k}.
-\]
-Use it as the level-one sibling for tree $T_{a,j}$, together with
-$K_{a,j}^{\rm trunc}$ at levels $2,\ldots,D$.
-Expand these subtrees to reconstruct all leaves except $k_j^*$.
-Check the leaf partition as above. There is \emph{no additional root
-consistency test}: the missing path is never reconstructed, and no
-pre-tree digest appears in $c$.
-\item Compute hashes of all known leaves. Recover the missing leaf digest by
-\begin{equation}\label{eq:missinghash}
- \widehat C_{a,j,k_j^*}=\chi_{a,j}\oplus
-                   \bigoplus_{k\ne k_j^*}C_{a,j,k}.
-\end{equation}
-Recompute both digest halves $B_{a,j,r}^{(b)}$ for every fold and recompute
-\cref{eq:commitment}. Reject if the digest differs from $d_{\rm com}$.
-An XOR-restored digest is not a verified preimage of the missing leaf.
-\item Set
-\begin{equation}\label{eq:knownbit}
- e_{j,r}=1-\operatorname{bit}_r(k_j^*)
-\end{equation}
-and return
-$\boldsymbol\sigma_{a,j,r}^{(e_{j,r})}=\bigoplus_{k:
-\operatorname{bit}_r(k)=e_{j,r}}u_{a,j,k}$ for all $a,j,r$.
-Never insert a zero string for an unavailable leaf.
-\end{enumerate}
-
-\paragraph{Sizes and costs.}
-Excluding public parameters, $c$ has $2\lambda(t\tau+2)$ bits,
-$\rho$ has $t\tau D\lambda=tM\lambda$ bits, and $\pi_1$ has $d\kappa$
-bits. The first challenge has $(M+R)\kappa$ bits in the fully independent
-sampling specification; the second has $M$ bits. The opening vector itself
-has $nh$ bits.
-Generation and full verification involve $O(t(2^\tau+\tau2^D))$ tree
-nodes and leaf hashes, in addition to polynomial evaluation. Synchronized
-challenges save no punctured nodes across the independently generated forests.
-
-\section{Delayed relation and batching}\label{sec:relation}
-For each $k\in\{0,\ldots,2^q-1\}$ with bits $k_r$, define
-\begin{equation}
- \ell_k(b)=\prod_{r=0}^{q-1}
- \begin{cases}b_r&k_r=1,\\1+b_r&k_r=0.\end{cases}
-\end{equation}
-For Boolean $b$, these are indicator functions. Let $X\in(\bits^h)^n$ be
-chosen only after $c$ and fixed before any opening challenge. Set
-\begin{equation}\label{eq:selection}
- P_{X,u}(z)=x_u+\sum_{k=0}^{n-1}X[k]_u\ell_k(b),
- \qquad 0\leq u<h.
-\end{equation}
-On a correctly encoded witness, all these equations vanish precisely when
-$x=X[i]$. Their formal degree is at most $\max(1,q)$.
-
-\paragraph{Existing optional encoding-checked mode.}
-The already-proposed encoding-checked mode includes the following constraints
-in addition to \cref{eq:selection}:
-\begin{align}
- z_v^2+z_v&=0 &&(1\leq v\leq K),\label{eq:boolean}\\
- z_v&=0 &&\text{for each padding position},\label{eq:padding}\\
- P_{\rm range}(b):=\sum_{k=n}^{2^q-1}\ell_k(b)&=0
- &&\text{if }n<2^q.\label{eq:range}
-\end{align}
-For Boolean $b$ exactly one selector is one, so \cref{eq:range} excludes
-out-of-range encodings, including when $x=0$.
-The selection-only mode uses only \cref{eq:selection}, with public degree
-bound $d=d_0=\max(1,q)$. The optional encoding-checked mode uses
-\cref{eq:selection,eq:boolean,eq:padding,eq:range}, with $d=\max(2,q)$.
-These are the two modes specified in C0's source; the mode is part of $par$.
-The optional completion is retained without asserting its security or
-adopting it as a repair.
-
-Enumerate the chosen constraints deterministically as $P_1,\ldots,P_R$.
-The verifier samples independently
-\begin{equation}\label{eq:challenges}
- \boldsymbol\alpha\getsr\F^M,\qquad
- \boldsymbol\beta\getsr\F^R,
- \qquad P_\beta=\sum_{v=1}^R\beta_vP_v.
-\end{equation}
-The homogeneous degree bound $d$ is the public bound for the chosen mode,
-even when batching cancels top-degree coefficients. Do not choose $d$ from
-the resulting batched polynomial. Challenges may contain zero coefficients;
-no rank conditioning or resampling is built into the candidate.
-
-\begin{lemma}[Established algebra: fixed-witness batching]\label{lem:batch}
-Fix $X$ and $\mathbf w$ before sampling $\boldsymbol\beta$. If at least one
-$P_v(\mathbf w)\ne0$, then
-$\Pr[P_\beta(\mathbf w)=0]=Q^{-1}$.
-\end{lemma}
-\begin{proof}
-Choose a nonzero constraint value. Conditional on all other batching
-coefficients, exactly one choice of its independent uniform coefficient
-makes the sum zero.
-\end{proof}
-
-\section{Affine evaluation and polynomial response}\label{sec:poly}
-Concatenate the blockwise folds into
-$\boldsymbol\sigma_{s'}^{(b)}\in\Ftwo^K$.
-The prover computes
-\begin{equation}
- \mathbf A=\sum_{s'=1}^M\alpha_{s'}\boldsymbol\sigma_{s'}^{(0)}\in\F^K.
-\end{equation}
-After receiving $J$ and reconstructing the corresponding shares, the verifier
-computes
-\begin{equation}\label{eq:affine}
- \Delta=\sum_{j,r}\alpha_{jD+r+1}e_{j,r},\qquad
- \mathbf v=\sum_{j,r}\alpha_{jD+r+1}
-                 \boldsymbol\sigma_{jD+r+1}^{(e_{j,r})}.
-\end{equation}
-For honest folds, coordinatewise in characteristic two,
-\begin{equation}\label{eq:affineidentity}
- \mathbf v=\mathbf A+\Delta\mathbf w.
-\end{equation}
-Synchronization gives one common scalar $\Delta$, not independent evaluation
-points for different forests. This is the common evaluation point used below.
-
-Write $P_\beta(z)=\sum_{\nu:|\nu|\leq d}p_\nu z^\nu$.
-Its degree-$d$ homogenization is
-\begin{equation}\label{eq:hom}
- \widetilde P_\beta(z,Z)=\sum_{\nu:|\nu|\leq d}p_\nu z^\nu Z^{d-|\nu|}.
-\end{equation}
-Compute as a formal polynomial, not by numerical interpolation on an
-undersized field,
-\begin{equation}\label{eq:phi}
- \Phi(T)=\widetilde P_\beta(\mathbf A+T\mathbf w,T).
-\end{equation}
-
-\begin{lemma}[Established algebra: leading coefficient]\label{lem:leading}
-$\deg\Phi\leq d$ and $[T^d]\Phi=P_\beta(\mathbf w)$.
-In particular, if the batched constraint vanishes, $\deg\Phi\leq d-1$.
-\end{lemma}
-\begin{proof}
-For each monomial, the coefficient of $T^d$ in
-$(\mathbf A+T\mathbf w)^\nu T^{d-|\nu|}$ is $\mathbf w^\nu$.
-Sum with coefficients $p_\nu$. This is a formal identity in any field.
-\end{proof}
-The retained candidate sends the \emph{unmasked} coefficient vector
-\begin{equation}\label{eq:response}
- \pi_1=(L_0,\ldots,L_{d-1}),\qquad
- L(T)=\sum_{r=0}^{d-1}L_rT^r=\Phi(T).
-\end{equation}
-This is defined for honest valid inputs; the honest prover aborts if
-$P_\beta(\mathbf w)\ne0$. A malicious prover can send arbitrary coefficients.
-The verifier accepts its polynomial check exactly when
-\begin{equation}\label{eq:verify}
- \widetilde P_\beta(\mathbf v,\Delta)=L(\Delta).
-\end{equation}
-
-\section{Complete interactive opening and verification algorithms}
-The commitment is generated before the opening vector is known, with order
-\begin{equation}\label{eq:order}
- c\longrightarrow X\longrightarrow(\boldsymbol\alpha,\boldsymbol\beta)
- \longrightarrow\pi_1\longrightarrow J\longrightarrow\rho.
-\end{equation}
-All messages after $c$ belong to opening. There is no commitment key with a
-preselected binding coordinate in this candidate.
-
-The following are complete for the polynomial and transcript layer, using the concrete generation, puncturing, and reconstruction procedures
-in \cref{sec:forest}.
-All protocol messages are classical.
-\begin{description}[style=nextline]
-\item[$\mathsf{Setup}(1^\lambda,h,n,\kappa,D,\tau,\mathsf{mode})$.]
-Check the restrictions in \cref{sec:types}; fix field representation,
-constraint enumeration, salt/digest lengths, all domains, and the forest
-algorithm identifier/version. Fix $s=\ell=2\lambda$ and the tree rules
-of \cref{sec:forest}. Output $par$, or $\bad$.
-\item[$\mathsf{Commit}(par,x,i)$.]
-Reject incorrect value length or $i\notin[n]$. Form $\mathbf w=\Enc(x,i)$;
-sample the common salt and independent forest coins; run the forest
-generation procedure and compute \cref{eq:hashfold,eq:commitment}.
-Output $(c,aux)$. Do not read $X$ or any challenge.
-\item[$\mathsf{OpenStart}(par,c,aux,X)$.]
-Check $aux$ belongs to $c$, $X$ contains exactly $n$ binary strings of length
-$h$, and $X[i]=x$. Abort otherwise. Fix $X$ and send it or register it as
-the public opening input. If an external party selects $X$, this registration
-still occurs before the first challenge. The validity test uses no new witness.
-\item[$\mathsf{Challenge}_1(par,c,X)$.]
-The honest verifier checks public encodings and lengths, enumerates the
-constraints for $X$, samples \cref{eq:challenges}, stores the session prefix,
-and sends $(\boldsymbol\alpha,\boldsymbol\beta)$.
-\item[$\mathsf{Respond}_1(par,aux,X,\boldsymbol\alpha,\boldsymbol\beta)$.]
-Reject malformed or wrong-length challenges. Compute $\mathbf A$, $P_\beta$,
-and $\Phi$ as in \cref{sec:poly}; abort if its leading coefficient is nonzero.
-Send exactly $d$ canonically encoded field elements $\pi_1$ and retain session
-state. No polynomial mask is added.
-\item[$\mathsf{Challenge}_2(par,c,X,\boldsymbol\alpha,\boldsymbol\beta,\pi_1)$.]
-Check the response length and field encodings. Sample independent uniform
-$k_j^*\getsr\bits^D$, store $J$, and send it. This sampling occurs strictly
-after $\pi_1$ is fixed and is independent of earlier coins.
-\item[$\mathsf{Respond}_2(par,aux,J)$.]
-Reject malformed $J$; output $\rho=\Punc(aux,J)$, using the same challenge
-in every forest. Puncturing is deterministic from fixed forest state and $J$.
-\item[$\mathsf{VerifySession}(par,c,X,\boldsymbol\alpha,
-\boldsymbol\beta,\pi_1,J,\rho;st_V)$.]
-Reject if any public parameter, message, or serialized field element is
-invalid, if any message has trailing data, or if the transcript does not
-match the verifier's recorded challenge/session state $st_V$.
-Run $\Rec$ and reject on any forest failure. Compute \cref{eq:affine},
-reconstruct $P_\beta$, and accept iff \cref{eq:verify} holds. Abort/time-out
-means rejection. A new opening uses fresh verifier challenges and the same
-committed auxiliary state.
+The verifier accepts if and only if $V(y,a,e,z)=1$. All algorithms run
+in polynomial time and $V$ is deterministic. Write
+$T_\Pi(y,w,e)=(A(y,w;r),Z(y,w,e;r))$ for the random pair induced by $r$.
+We require the following properties.
+\begin{description}[leftmargin=0pt,labelsep=0pt,style=nextline]
+  \item[Perfect completeness.]
+    For every $(y,w)\in R$, $e\in\mathcal E$ and honest tape $r$,
+    \[
+      V(y,A(y,w;r),e,Z(y,w,e;r))=1.
+    \]
+  \item[Special soundness.]
+    There is a polynomial-time extractor $K$ that, given any $y$ and
+    two accepting transcripts $(a,e,z)$ and $(a,e',z')$ for $y$ with
+    $e\ne e'$, returns $w=K(y,a,e,z,e',z')$ satisfying $R(y,w)=1$.
+  \item[Special honest-verifier zero knowledge.]
+    There is a PPT simulator $S$ such that for every PPT generator
+    $\mathcal G$ sampling $(y,w,e,\eta)\gets\mathcal G(1^\lambda)$
+    with $(y,w)\in R$ and $e\in\mathcal E$,
+    \[
+      (\eta,y,e,T_\Pi(y,w,e))\ \approx_c\ (\eta,y,e,S(y,e)).
+    \]
+    Here $\eta$ is arbitrary side information generated jointly with
+    $(y,w,e)$, and $\approx_c$ denotes computational indistinguishability
+    against PPT distinguishers as a function of $\lambda$.
 \end{description}
-\paragraph{Interactive verifier state.}
-$st_V$ contains the verifier's recorded challenges and session prefix.
-An algebraic transcript check without this state is not the
-$\mathsf{VerifySession}$ algorithm specified above.
+\end{definition}
 
-\subsection{Honest correctness}
-\begin{proposition}[Honest correctness]
-Let the forests be honestly generated by \cref{sec:forest}, and let
-$\mathbf w=\Enc(x,i)$ with $X[i]=x$.
-Then the interactive opening accepts for every challenge value.
+\begin{definition}[Computational special soundness]\label{def:css}
+Let $\Pi=(\Setup,A,Z,V)$ be a three-move public-coin protocol for an
+NP relation $R$ with public parameters $\params$. For an extractor $K$
+and an adversary $\mathcal A$, define the experiment
+$\mathsf{Exp}^{\mathsf{CSS}}_{\Pi,K,\mathcal A}(\lambda)$ as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Generate $\params\gets\Setup(1^\lambda)$.
+  \item Obtain $(y,a,e,z,e',z')\gets\mathcal A(\params)$.
+  \item Return $0$ unless $e,e'\in\mathcal E$, $e\ne e'$, and
+    \[
+      V(\params,y,a,e,z)=V(\params,y,a,e',z')=1.
+    \]
+  \item Compute $w\gets K(\params,y,a,e,z,e',z')$.
+    Return $1$ if $w=\bot$ or $R(y,w)=0$, and $0$ otherwise.
+\end{enumerate}
+The protocol $\Pi$ satisfies \emph{computational special soundness}
+if there exists a PPT extractor $K$ such that, for every PPT adversary
+$\mathcal A$, the advantage
+\[
+  \mathsf{Adv}^{\mathsf{CSS}}_{\Pi,K,\mathcal A}(\lambda)
+  =\Pr\!\left[\mathsf{Exp}^{\mathsf{CSS}}_{\Pi,K,\mathcal A}(\lambda)=1\right]
+\]
+is negligible in $\lambda$.
+\end{definition}
+
+\begin{definition}[$\Sigma$-argument]\label{def:sigma-argument}
+A \emph{$\Sigma$-argument} for $R$ is a three-move public-coin protocol
+with the message structure of Definition~\ref{def:sigma} that satisfies
+perfect completeness, computational special soundness
+(Definition~\ref{def:css}), and special honest-verifier zero knowledge.
+The parties and the simulator receive the public parameters $\params$
+as an additional input. In the zero-knowledge experiment, both distributions
+include $\params\gets\Setup(1^\lambda)$ sampled independently of
+$\mathcal G(1^\lambda)$.
+\end{definition}
+
+\subsection{Compatibility for stacking}\label{sec:compatibility}
+
+\begin{definition}[Compatible family]\label{def:compatible}
+Let $(\Pi_j)_{j\in[n]}$ be a family of $\Sigma$-protocols
+$\Pi_j=(A_j,Z_j,V_j)$ for relations $R_j$, with common challenge and
+response spaces $\mathcal E$ and $\mathcal Z$. The family is
+\emph{compatible for stacking} if it satisfies the following conditions.
+\begin{description}[leftmargin=0pt,labelsep=0pt,style=nextline]
+  \item[First-message reconstruction.]
+    For each $j\in[n]$ there is a deterministic polynomial-time algorithm
+    $F_j$ such that, for every well-formed statement $y$ for $R_j$,
+    $e\in\mathcal E$ and $z\in\mathcal Z$,
+    \[
+      F_j(y,e,z)\in\mathcal F_j
+      \quad\text{and}\quad V_j(y,F_j(y,e,z),e,z)=1.
+    \]
+    This includes statements outside the language of $R_j$.
+    For every $(y,w)\in R_j$, challenge $e$ and honest tape $r$,
+    \[
+      F_j(y,e,Z_j(y,w,e;r))=A_j(y,w;r).
+    \]
+  \item[Recyclable responses.]
+    There is a common PPT sampler $D$ such that for every PPT generator
+    $\mathcal G$ sampling $(j,y,w,e,\eta)\gets\mathcal G(1^\lambda)$
+    with $j\in[n]$, $(y,w)\in R_j$ and $e\in\mathcal E$,
+    \[
+      (\eta,j,y,e,Z_j(y,w,e;r))\ \approx_c\ (\eta,j,y,e,D(1^\lambda,e))
+    \]
+    for a fresh honest tape $r$. The sampler $D$ may depend on the public
+    family parameters and outputs an element of $\mathcal Z$.
+\end{description}
+\end{definition}
+
+\section{1-out-of-\texorpdfstring{$n$}{n} equivocal commitments}\label{sec:ec}
+
+\begin{definition}[Syntax]\label{def:ec-syntax}
+A non-interactive 1-out-of-$n$ equivocal commitment scheme
+$\mathsf{EC}=(\Setup,\Commit,\Open,\Verify)$ consists of the following
+polynomial-time algorithms.
+\begin{itemize}[leftmargin=1.5em]
+  \item $\params\gets\Setup(1^\lambda,n)$ generates public parameters
+    specifying the vector length $n\geq 2$ and a message space $\M$.
+  \item $(c,\aux)\gets\Commit(\params,x,i)$ commits to a message
+    $x\in\M$ at index $i\in[n]$ and returns a commitment $c$ and
+    private opening information $\aux$.
+  \item $o\gets\Open(\params,\aux,X)$ produces an opening of $c$ to a
+    vector $X\in\M^n$ chosen after commitment, subject to $X[i]=x$.
+  \item $\Verify(\params,c,X,o)$ deterministically outputs $1$ if it
+    accepts $o$ as an opening of $c$ to $X$, and $0$ otherwise.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Perfect correctness]\label{def:ec-correctness}
+The scheme $\mathsf{EC}$ is perfectly correct if, for every $\lambda$,
+every $n\geq 2$, every $\params$ in the support of $\Setup(1^\lambda,n)$,
+every $i\in[n]$, every $x\in\M$, and every $X\in\M^n$ with $X[i]=x$,
+\[
+  \Pr\!\left[
+    \Verify(\params,c,X,o)=1
+    \;\middle|\;
+    \begin{aligned}
+      (c,\aux)&\gets\Commit(\params,x,i)\\
+      o&\gets\Open(\params,\aux,X)
+    \end{aligned}
+  \right]=1.
+\]
+\end{definition}
+
+\begin{definition}[Index hiding]\label{def:ec-ih}
+For an adversary $\mathcal A=(\mathcal A_1,\mathcal A_2,\mathcal A_3)$,
+define the experiment $\mathsf{Exp}^{\mathsf{IH}}_{\mathsf{EC},\mathcal A}(\lambda,n)$
+as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Generate $\params\gets\Setup(1^\lambda,n)$.
+  \item Obtain $((x_0,i_0),(x_1,i_1),\mathsf{st}_1)\gets\mathcal A_1(\params)$,
+    where $x_0,x_1\in\M$ and $i_0,i_1\in[n]$ are distinct indices.
+  \item Sample a uniform bit $b$ and compute
+    $(c,\aux)\gets\Commit(\params,x_b,i_b)$.
+  \item Obtain $(X,\mathsf{st}_2)\gets\mathcal A_2(\mathsf{st}_1,c)$.
+  \item If $X\notin\M^n$, $X[i_0]\ne x_0$, or $X[i_1]\ne x_1$,
+    return an independent uniform bit.
+  \item Compute $o\gets\Open(\params,\aux,X)$.
+  \item Obtain $b'\gets\mathcal A_3(\mathsf{st}_2,o)$ and return $[b'=b]$.
+\end{enumerate}
+The scheme $\mathsf{EC}$ is \emph{index hiding} if, for every PPT adversary $\mathcal A$ and every polynomially bounded
+$n=n(\lambda)\geq 2$, the advantage
+\[
+  \mathsf{Adv}^{\mathsf{IH}}_{\mathsf{EC},\mathcal A}(\lambda,n)
+  =\left|\Pr\!\left[
+    \mathsf{Exp}^{\mathsf{IH}}_{\mathsf{EC},\mathcal A}(\lambda,n)=1
+  \right]-\tfrac12\right|
+\]
+is negligible in $\lambda$.
+\end{definition}
+
+\newpage
+\begin{definition}[$k$-opening binding]\label{def:ec-binding}
+Let $k=k(\lambda)\geq 2$ be polynomially bounded. Define the experiment
+$\mathsf{Exp}^{\mathsf{Bind}}_{\mathsf{EC},\mathcal A}(\lambda,n,k)$
+as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Generate $\params\gets\Setup(1^\lambda,n)$.
+  \item Obtain $(c,(X_j,o_j)_{j\in[m]})\gets\mathcal A(\params)$.
+    Return $0$ unless $2\leq m\leq k$ and $X_j\in\M^n$ for all $j\in[m]$.
+  \item Return $1$ if both conditions below hold, and $0$ otherwise.
+    \begin{enumerate}[label=(\roman*),nosep]
+      \item $\Verify(\params,c,X_j,o_j)=1$ for every $j\in[m]$.
+      \item There is no pair $(x,i)\in\M\times[n]$ such that
+        $X_j[i]=x$ for every $j\in[m]$.
+    \end{enumerate}
+\end{enumerate}
+The scheme $\mathsf{EC}$ is \emph{$k$-opening binding} if, for every PPT
+adversary $\mathcal A$ and every polynomially bounded $n=n(\lambda)\geq 2$,
+\[
+  \mathsf{Adv}^{\mathsf{Bind}}_{\mathsf{EC},\mathcal A}(\lambda,n,k)
+  =\Pr\!\left[\mathsf{Exp}^{\mathsf{Bind}}_{\mathsf{EC},\mathcal A}
+    (\lambda,n,k)=1\right]
+\]
+is negligible in $\lambda$. It is \emph{multi-opening binding} if it is
+$k$-opening binding for every polynomially bounded $k=k(\lambda)\geq 2$.
+\end{definition}
+
+\begin{definition}[Online extractability in the classical random oracle model]
+\label{def:ec-extraction}
+Let $H$ be a random oracle shared by the scheme and the adversary
+$\mathcal A=(\mathcal A_1,\mathcal A_2)$. For a PPT extractor
+$\mathsf{Ext}$, define the experiment
+$\mathsf{Exp}^{\mathsf{OE}}_{\mathsf{EC},\mathsf{Ext},\mathcal A}(\lambda,n)$
+as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Generate $\params\gets\Setup^H(1^\lambda,n)$.
+  \item Obtain $(c,\mathsf{st})\gets\mathcal A_1^H(\params)$.
+    Let $Q_{\leq c}$ be the ordered list of queries made by $\mathcal A_1$
+    to $H$ and their answers up to the publication of $c$.
+  \item Compute $w^*\gets\mathsf{Ext}(\params,c,Q_{\leq c})$
+    in $(\M\times[n])\cup\{\bot\}$, without rewinding $\mathcal A$.
+    Keep $w^*$ private.
+  \item Obtain $(X,o)\gets\mathcal A_2^H(\mathsf{st})$.
+  \item Return $1$ if $X\in\M^n$, $\Verify^H(\params,c,X,o)=1$, and
+    either $w^*=\bot$ or $w^*=(x^*,i^*)$ with $X[i^*]\ne x^*$.
+    Otherwise return $0$.
+\end{enumerate}
+The scheme $\mathsf{EC}$ is \emph{online extractable} if there exists a
+PPT extractor $\mathsf{Ext}$ such that, for every PPT adversary
+$\mathcal A$ and every polynomially bounded $n=n(\lambda)\geq 2$,
+\[
+  \mathsf{Adv}^{\mathsf{OE}}_{\mathsf{EC},\mathsf{Ext},\mathcal A}(\lambda,n)
+  =\Pr\!\left[\mathsf{Exp}^{\mathsf{OE}}_{\mathsf{EC},\mathsf{Ext},\mathcal A}
+    (\lambda,n)=1\right]
+\]
+is negligible in $\lambda$.
+\end{definition}
+
+\newpage
+\section{Generic stacking}\label{sec:stacking}
+
+This construction adapts the self-stacking compiler of
+\href{https://eprint.iacr.org/2021/422}{Goel, Green, Hall-Andersen and Kaptchuk
+(\emph{Stacking Sigmas}, Sections~6--7)} to the commitment interface of
+Section~\ref{sec:ec}.
+
+Let $n\geq 2$ be polynomially bounded in $\lambda$. For a compatible
+family $(\Pi_j)_{j\in[n]}$ as in Definition~\ref{def:compatible}, define
+the disjunction relation by
+\[
+  R_{\lor}(\mathbf y,(i,w))=1
+  \quad\Longleftrightarrow\quad
+  i\in[n]\ \text{and}\ R_i(y_i,w)=1,
+  \qquad \mathbf y=(y_j)_{j\in[n]}.
+\]
+Let $\mathsf{EC}$ be a 1-out-of-$n$ equivocal commitment scheme
+as in Definition~\ref{def:ec-syntax}. Generate public parameters
+$\params\gets\Setup(1^\lambda,n)$ before the protocol.
+Assume that the commitment message space $\M$ contains all first-message
+spaces, i.e., $\bigcup_{j\in[n]}\mathcal F_j\subseteq\M$.
+
+\paragraph{Opening vector.}
+For a statement $\mathbf y$, challenge $e$ and response $z$, define
+$X_{\mathbf y,e,z}\in\M^n$ by
+\[
+  X_{\mathbf y,e,z}[j]=F_j(y_j,e,z)
+  \qquad (j\in[n]).
+\]
+
+\paragraph{Protocol.}
+On common input $(\params,\mathbf y)$ and prover input $(i,w)$
+satisfying $R_{\lor}(\mathbf y,(i,w))=1$, the parties proceed as follows.
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Commitment.}
+    The prover samples a random tape $r$ for $\Pi_i$, computes
+    \[
+      a_i=A_i(y_i,w;r),\qquad
+      (c,\aux)\gets\Commit(\params,a_i,i),
+    \]
+    and sends $c$. It retains $(r,\aux)$.
+  \item \textbf{Challenge.}
+    The verifier samples $e$ uniformly from $\mathcal E$ and sends $e$.
+  \item \textbf{Response.}
+    The prover computes
+    \[
+      z=Z_i(y_i,w,e;r),\qquad
+      o\gets\Open(\params,\aux,X_{\mathbf y,e,z}),
+    \]
+    and sends $(z,o)$.
+\end{enumerate}
+
+\paragraph{Verification.}
+Reject malformed inputs and messages. Compute $a_j=F_j(y_j,e,z)$
+for every $j\in[n]$ and set $X=(a_j)_{j\in[n]}$.
+Accept if and only if
+\[
+  \Verify(\params,c,X,o)=1
+  \quad\text{and}\quad
+  V_j(y_j,a_j,e,z)=1\quad\text{for every }j\in[n].
+\]
+
+\begin{proposition}[Perfect completeness]\label{prop:stacking-completeness}
+If $\mathsf{EC}$ is perfectly correct, the stacked protocol for
+$R_{\lor}$ is perfectly complete.
 \end{proposition}
 \begin{proof}
-Node expansion preserves XOR at every level, proving \cref{eq:total}.
-The pre-tree punctured key gives precisely the omitted level-one siblings;
-all other disclosed sibling subtrees partition the authorized leaves.
-The restored digest is therefore the honest missing digest and matches $c$.
-The selected constraints all vanish on $\mathbf w$, in either mode.
-Thus $P_\beta(\mathbf w)=0$ for every $\boldsymbol\beta$ and
-$\pi_1$ is well-defined by \cref{lem:leading}.
-Honest reconstruction passes the digest checks and gives
-\cref{eq:affineidentity}. Substitution at $T=\Delta$ proves
-\cref{eq:verify}, including $\Delta=0$.
+Fix $(\mathbf y,(i,w))\in R_{\lor}$, an honest tape $r$ for $\Pi_i$,
+and a challenge $e\in\mathcal E$. For $z=Z_i(y_i,w,e;r)$ and
+$X=X_{\mathbf y,e,z}$, Definition~\ref{def:compatible} gives
+\[
+  X[i]=F_i(y_i,e,z)=A_i(y_i,w;r)=a_i.
+\]
+Since the prover committed to $(a_i,i)$, perfect correctness
+(Definition~\ref{def:ec-correctness}) gives $\Verify(\params,c,X,o)=1$
+with probability one. Moreover, for every $j\in[n]$,
+Definition~\ref{def:compatible} gives $V_j(y_j,F_j(y_j,e,z),e,z)=1$.
+Thus the verifier accepts with probability one.
 \end{proof}
 
-\printbibliography
+\begin{proposition}[Computational special soundness]\label{prop:stacking-css}
+If $\mathsf{EC}$ is $2$-opening binding, the stacked protocol $\Pi_{\lor}$
+for $R_{\lor}$ satisfies computational special soundness.
+\end{proposition}
+\begin{proof}
+Let $K_j$ be the special soundness extractor for $\Pi_j$. Given two
+accepting transcripts $(c,e,(z,o))$ and $(c,e',(z',o'))$ for the same
+statement $\mathbf y$ and public parameters $\params$, with $e\ne e'$,
+the extractor $K$ computes
+\[
+  X=X_{\mathbf y,e,z},\qquad X'=X_{\mathbf y,e',z'}.
+\]
+If no $i\in[n]$ satisfies $X[i]=X'[i]$, then $K$ returns $\bot$.
+Otherwise, it takes the least such $i$ and returns $(i,w)$, where
+\[
+  w=K_i(y_i,X[i],e,z,e',z').
+\]
+Indeed, acceptance of both transcripts implies
+\[
+  V_i(y_i,X[i],e,z)=V_i(y_i,X'[i],e',z')=1.
+\]
+Since $X[i]=X'[i]$ and $e\ne e'$, special soundness of $\Pi_i$
+gives $R_i(y_i,w)=1$ and hence $R_{\lor}(\mathbf y,(i,w))=1$.
+
+For any PPT adversary $\mathcal A$ in Definition~\ref{def:css}, construct
+a PPT adversary $\mathcal B$ in Definition~\ref{def:ec-binding} as follows.
+On input $\params$, $\mathcal B$ runs $\mathcal A(\params)$ once and
+aborts if the transcripts fail the checks in step~3 of
+Definition~\ref{def:css}. Otherwise, it computes $X,X'$ as above and
+outputs $(c,((X,o),(X',o')))$.
+Whenever $\mathcal A$ wins, both openings verify and $K$ must have
+returned $\bot$, so $X[j]\ne X'[j]$ for every $j\in[n]$. Thus
+$\mathcal B$ wins, and
+\[
+  \mathsf{Adv}^{\mathsf{CSS}}_{\Pi_{\lor},K,\mathcal A}(\lambda)
+  \leq
+  \mathsf{Adv}^{\mathsf{Bind}}_{\mathsf{EC},\mathcal B}(\lambda,n,2).
+\]
+The right-hand side is negligible by $2$-opening binding.
+\end{proof}
+
+\begin{proposition}[Special honest-verifier zero knowledge]\label{prop:stacking-shvzk}
+If $\mathsf{EC}$ is index hiding, then $\Pi_{\lor}$ satisfies special
+honest-verifier zero knowledge.
+\end{proposition}
+\begin{proof}
+On input $(\params,\mathbf y,e)$, the simulator $S_{\lor}$ computes
+\[
+  \begin{aligned}
+    z &\gets D(1^\lambda,e), & X &= X_{\mathbf y,e,z},\\
+    (c,\aux) &\gets \Commit(\params,X[0],0), &
+    o &\gets \Open(\params,\aux,X),
+  \end{aligned}
+\]
+and returns $(c,(z,o))$.
+
+Fix any PPT generator $\mathcal G$ for $R_{\lor}$. In each hybrid, sample
+$(\mathbf y,(i,w),e,\eta)\gets\mathcal G(1^\lambda)$ and independently
+$\params\gets\Setup(1^\lambda,n)$. The output is
+$(\params,\eta,\mathbf y,e,c,(z,o))$.
+
+\paragraph{$H_0$ (real transcript).}
+For a fresh honest tape $r$, let $z=Z_i(y_i,w,e;r)$ and
+$X=X_{\mathbf y,e,z}$. By Definition~\ref{def:compatible},
+\[
+  X[i]=F_i(y_i,e,z)=A_i(y_i,w;r).
+\]
+Since $\mathcal G$ chooses $e$ independently of the prover's coins, we
+can equivalently compute $z$ and $X$ first, commit to $(X[i],i)$,
+and open to $X$. This gives exactly the real distribution.
+
+\paragraph{$H_1$ (simulated response).}
+Replace $z$ by a sample from $D(1^\lambda,e)$, retaining index $i$.
+For recyclability, use the PPT generator that runs $\mathcal G$ and
+outputs $(i,y_i,w,e,(\mathbf y,\eta))$. Given the resulting public data
+and response $z$, a distinguisher can sample $\params$, compute $X$,
+commit to $(X[i],i)$ and open to $X$. This yields $H_0$ for an honest
+response and $H_1$ for a sampled response. Thus $H_0\approx_c H_1$.
+
+\paragraph{$H_2$ (fixed index).}
+Commit to $(X[0],0)$ instead of $(X[i],i)$. Given $\params$, an
+index-hiding adversary runs $\mathcal G$, samples $z$ as in $H_1$ and
+computes $X$. If $i\ne 0$, it submits $(X[i],i)$ and $(X[0],0)$,
+requests an opening to $X$, and returns the distinguisher's output on
+$(\params,\eta,\mathbf y,e,c,(z,o))$ as its guess. The two challenge
+bits yield the respective hybrid distributions on this event.
+If $i=0$, the hybrids coincide, so the adversary submits the pairs
+for indices $1$ and $0$, requests an opening to $X$ and guesses uniformly.
+Its advantage is therefore half the absolute difference between the
+distinguisher's acceptance probabilities in $H_1$ and $H_2$.
+Definition~\ref{def:ec-ih} gives $H_1\approx_c H_2$.
+
+Since $H_2$ is exactly the simulated distribution, the claim follows.
+\end{proof}
+
+\begin{theorem}[Generic stacking]\label{thm:generic-stacking}
+Let $n\geq 2$ be polynomially bounded in $\lambda$ and let
+$(\Pi_j)_{j\in[n]}$ be a compatible family of $\Sigma$-protocols for
+relations $(R_j)_{j\in[n]}$. Let $\mathsf{EC}$ be a 1-out-of-$n$
+equivocal commitment scheme with $\bigcup_{j\in[n]}\mathcal F_j\subseteq\M$.
+If $\mathsf{EC}$ is perfectly correct, $2$-opening binding and index hiding,
+then the stacked protocol $\Pi_{\lor}$ is a $\Sigma$-argument for the
+disjunction relation $R_{\lor}$.
+\end{theorem}
+\begin{proof}
+The protocol has three moves and a uniformly random public challenge.
+Propositions~\ref{prop:stacking-completeness}, \ref{prop:stacking-css}
+and~\ref{prop:stacking-shvzk} establish perfect completeness,
+computational special soundness and special honest-verifier zero knowledge,
+respectively. The claim follows from Definition~\ref{def:sigma-argument}.
+\end{proof}
+
+\section{Stacking trapdoor functions}\label{sec:td-stacking}
+
+\subsection{Working definitions}
+Let $\mathcal D$ be a common domain and $(\mathcal R,+)$ a finite
+abelian group, both indexed by $\lambda$. Assume efficient membership
+tests, group operations and uniform sampling in $\mathcal R$.
+Write $U(S)$ for the uniform distribution on a finite set $S$.
+
+\begin{definition}[Trapdoor preimage sampling]\label{def:td-sampling}
+The PPT algorithm $\mathsf{Gen}(1^\lambda)$ outputs a public key $p$
+and a trapdoor $d$. The key specifies an efficiently evaluable function
+$f_p:\mathcal D\to\mathcal R$. On input $(d,t)$ the PPT algorithm
+$\mathsf{Inv}$ returns $x\in\mathcal D$ with $f_p(x)=t$, or $\bot$.
+For each key pair in the support of $\mathsf{Gen}$, require
+\[
+  \Pr[\mathsf{Inv}(d,t)=\bot]\leq\delta(\lambda),
+  \qquad t\gets U(\mathcal R),
+\]
+where $\delta$ is negligible and the probability includes the sampler's
+coins. We call sampling perfectly correct if $\delta=0$.
+\end{definition}
+
+\begin{definition}[One-wayness on uniform targets]\label{def:td-ow}
+Sample $(p,d)\gets\mathsf{Gen}(1^\lambda)$ and independently
+$t\gets U(\mathcal R)$. For $x\gets\mathcal I(p,t)$, define
+\[
+  \mathsf{Adv}^{\mathsf{Inv}}_{\mathcal I}(\lambda)
+  =\Pr[x\in\mathcal D\ \text{and}\ f_p(x)=t].
+\]
+The family is one-way on uniform targets if this advantage is negligible
+for every PPT inverter $\mathcal I$.
+\end{definition}
+
+\begin{definition}[Recyclable preimages]\label{def:td-recycling}
+There is a common PPT sampler $D(1^\lambda)$ over $\mathcal D$ such that,
+for $(p,d)\gets\mathsf{Gen}(1^\lambda)$ and independent
+$t\gets U(\mathcal R)$,
+\[
+  (p,t,\mathsf{Inv}(d,t))\ \approx_c\
+  (p,f_p(x),x),\qquad x\gets D(1^\lambda).
+\]
+The sampler $D$ receives neither the key nor the target.
+\end{definition}
+
+\subsection{Protocol}
+Let $n=n(\lambda)\geq 2$ be polynomially bounded and efficiently computable.
+Generate $\params\gets\Setup(1^\lambda,n)$ for a 1-out-of-$n$ equivocal
+commitment scheme with $\mathcal R\subseteq\M$, and independently generate
+$(p_j,d_j)\gets\mathsf{Gen}(1^\lambda)$ for each $j\in[n]$.
+The public input is $(\params,\mathbf p)$ with $\mathbf p=(p_j)_{j\in[n]}$.
+The prover holds $(i,d_i)$. Define
+\[
+  X_{e,x}[j]=f_{p_j}(x)-e \qquad (j\in[n]).
+\]
+\begin{enumerate}[leftmargin=*]
+  \item The prover samples $y\gets U(\mathcal R)$, computes
+    $(c,\aux)\gets\Commit(\params,y,i)$ and sends $c$.
+  \item The verifier sends $e\gets U(\mathcal R)$.
+  \item The prover computes $x\gets\mathsf{Inv}(d_i,y+e)$ and aborts
+    if $x=\bot$. Otherwise it sends $(x,o)$, where
+    $o\gets\Open(\params,\aux,X_{e,x})$.
+\end{enumerate}
+The verifier rejects aborts and malformed messages, checks $x\in\mathcal D$
+and accepts if and only if $\Verify(\params,c,X_{e,x},o)=1$.
+
+\paragraph{Completeness.}
+For every fixed challenge $e$, the target $y+e$ is uniform. Whenever
+sampling succeeds, $X_{e,x}[i]=y$. Thus perfect correctness of
+$\mathsf{EC}$ gives acceptance probability at least $1-\delta(\lambda)$.
+
+\subsection{From acceptance to inversion}
+\begin{theorem}[Inversion on a uniform target]\label{thm:td-inversion}
+Let $P^*$ be a classical PPT prover given only $(\params,\mathbf p)$
+with acceptance probability $\varepsilon$ over setup, key generation
+and the honest interaction. There exist a PPT inverter $\mathcal I$
+and a PPT adversary $\mathcal B$ such that
+\[
+  \varepsilon^2 \leq
+  n\,\mathsf{Adv}^{\mathsf{Inv}}_{\mathcal I}(\lambda)
+  +\mathsf{Adv}^{\mathsf{Bind}}_{\mathsf{EC},\mathcal B}(\lambda,n,2).
+\]
+In particular, one-wayness on uniform targets and $2$-opening binding
+imply negligible acceptance probability.
+\end{theorem}
+\begin{proof}
+Run $P^*$ to its first message $c$ and save its state. From this state
+run two continuations with independent uniform challenges $e,e'$ and
+independent fresh coins, obtaining $(x,o)$ and $(x',o')$.
+If $q$ is the conditional acceptance probability given the public inputs
+and saved state, both runs accept with probability
+$\mathbb E[q^2]\geq\varepsilon^2$.
+
+On two accepting runs let
+\[
+  S=\{j\in[n]: X_{e,x}[j]=X_{e',x'}[j]\}.
+\]
+Given $\params$, the adversary $\mathcal B$ generates the keys and runs
+this experiment. On two acceptances it outputs the two openings
+$(X_{e,x},o)$ and $(X_{e',x'},o')$ of $c$ and otherwise aborts.
+Thus the probability of two acceptances with $S=\varnothing$ is at
+most its $2$-opening binding advantage.
+
+Given $(p,t)$, the inverter samples $J\gets U([n])$, sets $p_J=p$,
+generates all other keys independently and samples $\params$ honestly.
+It runs the first execution as above. On rejection it aborts. Otherwise
+it restores the saved state and supplies the challenge
+\[
+  e'=t-X_{e,x}[J].
+\]
+It returns $x'$ if the second run accepts and $J\in S$, since then
+\[
+  f_p(x')=X_{e',x'}[J]+e'=X_{e,x}[J]+e'=t.
+\]
+The public keys are identically and independently distributed, so the
+first execution is independent of $J$. Conditional on $J$ and the entire
+first execution, $t$ is still uniform. Hence $e'$ is uniform for each
+$J$, and the two accepting runs have the same joint distribution as in
+the first experiment, independently of $J$. On two acceptances with
+$S\ne\varnothing$, the conditional probability of $J\in S$ given the
+transcripts is $|S|/n\geq 1/n$. Combining the bounds proves the claim.
+\end{proof}
+
+\begin{proposition}[Fixed-challenge simulation]\label{prop:td-simulation}
+Suppose preimages are recyclable and $\mathsf{EC}$ is perfectly correct
+and index hiding. For any efficiently sampled $(i,e)$ independent of
+setup and key generation, the honest transcript can be simulated given
+$(\params,\mathbf p,e)$ alone, up to computational indistinguishability
+jointly with $(\params,\mathbf p,i,e)$.
+\end{proposition}
+\begin{proof}
+The simulator samples $x\gets D(1^\lambda)$, commits to $(X_{e,x}[0],0)$
+and opens to $X_{e,x}$. It outputs $(c,e,(x,o))$.
+
+In the real experiment, equivalently sample $t$ uniformly, set $y=t-e$,
+commit to $(y,i)$ and use $x\gets\mathsf{Inv}(d_i,t)$.
+Embed the public key of Definition~\ref{def:td-recycling} at position $i$
+and generate the other keys independently. Given the target and response,
+all remaining operations, including reporting an abort, are efficient.
+Thus we may replace $(t,x)$ by $(f_{p_i}(x),x)$ for $x\gets D(1^\lambda)$.
+Now $y=X_{e,x}[i]$. For $i\ne 0$, an index-hiding adversary generates
+the keys, $(i,e)$ and $x$ itself and submits $(X_{e,x}[i],i)$ and
+$(X_{e,x}[0],0)$ with the common opening vector $X_{e,x}$.
+For $i=0$ the two distributions coincide, so it can guess uniformly.
+Index hiding therefore permits switching to index zero, giving the
+simulated distribution.
+\end{proof}
+
+\begin{theorem}[Inversion via online extraction]\label{thm:td-online}
+Suppose $\mathsf{EC}$ is online extractable with extractor $\mathsf{Ext}$
+as in Definition~\ref{def:ec-extraction}. Let $P^*$ be a classical PPT
+prover given $(\params,\mathbf p)$ and access to the commitment scheme's
+random oracle $H$, independent of the trapdoor function family.
+If the honest verifier accepts with probability $\varepsilon$, there
+exist a PPT inverter $\mathcal I$ and a PPT adversary $\mathcal B$ such that
+\[
+  \varepsilon \leq
+  n\,\mathsf{Adv}^{\mathsf{Inv}}_{\mathcal I}(\lambda)
+  +\mathsf{Adv}^{\mathsf{OE}}_{\mathsf{EC},\mathsf{Ext},\mathcal B}(\lambda,n).
+\]
+The inverter runs $P^*$ once without rewinding.
+\end{theorem}
+\begin{proof}
+In the online extraction experiment, $\mathcal B_1$ generates the keys
+honestly and runs $P^*$ on $(\params,\mathbf p)$ until it sends $c$.
+It outputs $c$ and retains $\mathbf p$ and the prover state.
+The experiment privately computes
+$w^*\gets\mathsf{Ext}(\params,c,Q_{\leq c})$.
+Then $\mathcal B_2$ sends a uniform challenge $e$ to $P^*$ and, given
+a well-formed response $(x,o)$ with $x\in\mathcal D$, outputs $(X_{e,x},o)$.
+It aborts on failure. Let $G$ be the event that the verifier accepts
+and $w^*=(y^*,i^*)$ with $X_{e,x}[i^*]=y^*$. Every acceptance outside
+$G$ wins the online extraction experiment, so
+\[
+  \Pr[G]\geq\varepsilon-
+  \mathsf{Adv}^{\mathsf{OE}}_{\mathsf{EC},\mathsf{Ext},\mathcal B}(\lambda,n).
+\]
+
+Given $(p,t)$, $\mathcal I$ samples $J\gets U([n])$, sets $p_J=p$
+and generates the other keys independently. It simulates a single $H$
+by lazy sampling for setup, the prover and verification. It runs $P^*$
+up to $c$, recording only the prover's queries and answers in $Q_{\leq c}$,
+and invokes $\mathsf{Ext}$ as above. If $w^*=(y^*,i^*)$ with
+$y^*\in\mathcal R$, it sends $e=t-y^*$. Otherwise it sends an independent
+uniform challenge. On $G$ with $J=i^*$ it returns $x$, since
+\[
+  f_p(x)=X_{e,x}[i^*]+e=y^*+e=t.
+\]
+Otherwise it aborts.
+
+The public keys are independent samples from the same distribution.
+Thus $J$ is independent of the execution through extraction, including
+$w^*$. Conditional on this execution and $J$, the unused target $t$
+is uniform, so the challenge is uniform in either case. Hence the joint
+distribution of the transcript and $w^*$ is the same as in the online
+extraction experiment and is independent of $J$. Since $G$ implies
+$y^*\in\mathcal R$, the inverter succeeds with probability at least
+$\Pr[G]/n$, proving the bound.
+\end{proof}
+
+\section{Random VOLE commitments}\label{sec:rvc}
+
+\begin{definition}[Syntax]\label{def:rvc-syntax}
+A random VOLE commitment scheme
+$\mathsf{RVC}=(\Setup,\Commit,\Open,\Verify)$ consists of the following
+polynomial-time algorithms.
+\begin{itemize}[leftmargin=1.5em]
+  \item $\params\gets\Setup(1^\lambda,\ell)$ generates public parameters
+    specifying the correlation length $\ell\geq 1$, a representation of
+    $\mathbb F=\mathbb F_{2^\lambda}$ and a nonempty challenge space
+    $\mathcal C\subseteq\mathbb F$ from which one can sample uniformly
+    in polynomial time.
+  \item $(c,\aux,\mathbf u,\mathbf V)\gets\Commit(\params)$ generates
+    a pair $(\mathbf u,\mathbf V)\in\mathbb F_2^\ell\times\mathbb F^\ell$
+    together with a public commitment $c$ to the pair and private opening
+    information $\aux$.
+  \item $o\gets\Open(\params,\aux,\Delta)$ produces an opening of $c$
+    for a challenge $\Delta\in\mathcal C$ chosen after commitment.
+  \item $\Verify(\params,c,\Delta,o)$ deterministically returns a vector
+    $\mathbf Q\in\mathbb F^\ell$ or rejects by returning $\bot$.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Perfect correctness]\label{def:rvc-correctness}
+The scheme $\mathsf{RVC}$ is perfectly correct if, for every $\lambda$,
+every $\ell\geq 1$, every $\params$ in the support of
+$\Setup(1^\lambda,\ell)$ and every $\Delta\in\mathcal C$,
+\[
+  \Pr\!\left[
+    \Verify(\params,c,\Delta,o)=\mathbf V+\Delta\mathbf u
+    \;\middle|\;
+    \begin{aligned}
+      (c,\aux,\mathbf u,\mathbf V)&\gets\Commit(\params)\\
+      o&\gets\Open(\params,\aux,\Delta)
+    \end{aligned}
+  \right]=1,
+\]
+where we identify $\mathbb F_2$ with the prime subfield of $\mathbb F$.
+\end{definition}
+
+\begin{definition}[Single-opening hiding for a uniform challenge]\label{def:rvc-hiding}
+In the random oracle model, the adversary has access to the same
+random oracles as $\mathsf{RVC}$ throughout the experiment.
+For an adversary $\mathcal A$, define the experiment
+$\mathsf{Exp}^{\mathsf{Hide}}_{\mathsf{RVC},\mathcal A}(\lambda,\ell)$
+as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Generate $\params\gets\Setup(1^\lambda,\ell)$.
+  \item Compute $(c,\aux,\mathbf u_0,\mathbf V)\gets\Commit(\params)$.
+  \item Sample $\mathbf u_1\gets U(\mathbb F_2^\ell)$ and
+    $\Delta\gets U(\mathcal C)$ independently.
+  \item Compute $o\gets\Open(\params,\aux,\Delta)$.
+  \item Sample a uniform bit $b$ and obtain
+    $b'\gets\mathcal A(\params,c,\Delta,o,\mathbf u_b)$.
+  \item Return $[b'=b]$.
+\end{enumerate}
+The scheme $\mathsf{RVC}$ is \emph{hiding} if, for every PPT adversary
+$\mathcal A$ and every polynomially bounded $\ell=\ell(\lambda)\geq 1$,
+the advantage
+\[
+  \mathsf{Adv}^{\mathsf{Hide}}_{\mathsf{RVC},\mathcal A}(\lambda,\ell)
+  =\left|\Pr\!\left[
+    \mathsf{Exp}^{\mathsf{Hide}}_{\mathsf{RVC},\mathcal A}(\lambda,\ell)=1
+  \right]-\tfrac12\right|
+\]
+is negligible in $\lambda$.
+\end{definition}
+
+\begin{definition}[Affine extractability for a uniform challenge]\label{def:rvc-ae}
+In the classical random oracle model, let $H$ be a random oracle shared
+by the scheme and the adversary $\mathcal A=(\mathcal A_1,\mathcal A_2)$.
+For an extractor $\mathsf{Ext}$, define the experiment
+$\mathsf{Exp}^{\mathsf{AE}}_{\mathsf{RVC},\mathsf{Ext},\mathcal A}(\lambda,\ell)$
+as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Generate $\params\gets\Setup^H(1^\lambda,\ell)$.
+  \item Obtain $(c,\mathsf{st})\gets\mathcal A_1^H(\params)$.
+    Let $Q_{\leq c}$ be the ordered list of queries made by $\mathcal A_1$
+    to $H$ and their answers up to the publication of $c$.
+  \item Compute $w^*\gets\mathsf{Ext}(\params,c,Q_{\leq c})$ in
+    $(\mathbb F_2^\ell\times\mathbb F^\ell)\cup\{\bot\}$.
+    The extractor uses only the indicated inputs and its own randomness,
+    without rewinding $\mathcal A$. Keep $w^*$ private.
+  \item Sample $\Delta\gets U(\mathcal C)$ independently.
+  \item Obtain $o\gets\mathcal A_2^H(\mathsf{st},\Delta)$.
+  \item Compute $\mathbf Q\gets\Verify^H(\params,c,\Delta,o)$.
+  \item Return $1$ if $\mathbf Q\ne\bot$ and either $w^*=\bot$ or
+    $w^*=(\mathbf u^*,\mathbf V^*)$ with
+    $\mathbf Q\ne\mathbf V^*+\Delta\mathbf u^*$. Otherwise return $0$.
+\end{enumerate}
+The scheme $\mathsf{RVC}$ is \emph{affine extractable} if there exists
+an extractor $\mathsf{Ext}$, possibly inefficient, such that for every
+PPT adversary $\mathcal A$ and every polynomially bounded
+$\ell=\ell(\lambda)\geq 1$, the advantage
+\[
+  \mathsf{Adv}^{\mathsf{AE}}_{\mathsf{RVC},\mathsf{Ext},\mathcal A}(\lambda,\ell)
+  =\Pr\!\left[\mathsf{Exp}^{\mathsf{AE}}_{\mathsf{RVC},\mathsf{Ext},\mathcal A}
+    (\lambda,\ell)=1\right]
+\]
+is negligible in $\lambda$. If such an extractor can be chosen to be PPT,
+the scheme is \emph{efficiently affine extractable}.
+\end{definition}
+
+\section{Equivocal commitments from random VOLE commitments (C1)}\label{sec:c1}
+
+Let $\mathsf{RVC}$ have the syntax of Definition~\ref{def:rvc-syntax}.
+Construction C1 implements the interface of Definition~\ref{def:ec-syntax}
+for $n=2^q$ with $q\geq 1$ and $\M=\mathbb F_2^h$, where $h=h(\lambda)\geq 1$
+is a fixed polynomially bounded message length. Write
+$\operatorname{enc}(i)=(i_0,\ldots,i_{q-1})$ with
+$i=\sum_{k=0}^{q-1}2^k i_k$. Set
+\[
+  d=q,\qquad m=h+q,\qquad \ell=m+(d-1)\lambda.
+\]
+
+\subsection{Selection polynomial and correlation layout}
+
+\paragraph{Selection.}
+For $b\in\mathbb F^q$ and $j\in[n]$, let
+\[
+  L_j(b)=\prod_{k\in[q]:\,j_k=1} b_k
+          \prod_{k\in[q]:\,j_k=0} (1-b_k).
+\]
+For $X\in\M^n$ and $\boldsymbol\beta\in\mathbb F^h$, define the
+batched selection polynomial in $m$ variables $(x,b)$ by
+\[
+  P_{X,\boldsymbol\beta}(x,b)
+    =\sum_{s\in[h]}\beta_s
+       \left(x_s-\sum_{j\in[n]}X[j]_s L_j(b)\right).
+\]
+Write $\widetilde P_{X,\boldsymbol\beta}(Y,T)$ for its degree-$d$
+homogenization, obtained by replacing each monomial $Y^\alpha$ by
+$Y^\alpha T^{d-|\alpha|}$, retaining its coefficient.
+
+\paragraph{Packing.}
+Fix a public $\mathbb F_2$-basis $(\gamma_k)_{k\in[\lambda]}$ of
+$\mathbb F=\mathbb F_{2^\lambda}$. For any of the correlation vectors
+$\mathbf W\in\{\mathbf u,\mathbf V,\mathbf Q\}$, write $\mathbf W_{\mathrm w}$
+for its first $m$ coordinates. Pack each remaining block into one field
+element by setting
+\[
+  \operatorname{pack}_j(\mathbf W)
+    =\sum_{k\in[\lambda]}\gamma_k\,\mathbf W[m+j\lambda+k],
+    \qquad 0\leq j<d-1.
+\]
+For $d=1$ there are no such blocks and all sums over them are zero.
+
+\subsection{Algorithms}
+
+\paragraph{$\Setup(1^\lambda,n)$.}
+Generate $\params_{\mathrm V}\gets\mathsf{RVC}.\Setup(1^\lambda,\ell)$
+and return $\params=(n,h,\params_{\mathrm V},(\gamma_k)_{k\in[\lambda]})$.
+Use independent random oracles $H_1$ and $H_2$ with respective ranges
+$\mathbb F^h$ and $\mathcal C$, independent of the oracles of
+$\mathsf{RVC}$. All oracle inputs use canonical, unambiguous tuple
+encodings with $\params$ as an implicit prefix.
+
+\paragraph{$\Commit(\params,x,i)$.}
+Set $w=x\parallel\operatorname{enc}(i)$ and sample
+\[
+  (c_{\mathrm V},\aux_{\mathrm V},\mathbf u,\mathbf V)
+    \gets\mathsf{RVC}.\Commit(\params_{\mathrm V}).
+\]
+Compute $\delta=w+\mathbf u_{\mathrm w}$ over $\mathbb F_2$ and return
+\[
+  c=(c_{\mathrm V},\delta),\qquad
+  \aux=(c,\aux_{\mathrm V},w,\mathbf u,\mathbf V).
+\]
+
+\paragraph{$\Open(\params,\aux,X)$.}
+Parse $\aux$ as above and require $X\in\M^n$ with $X[i]=x$, where
+$w=x\parallel\operatorname{enc}(i)$. Compute
+$\boldsymbol\beta=H_1(c,X)$ and form
+\[
+  \begin{aligned}
+    \Phi(T)&=\widetilde P_{X,\boldsymbol\beta}
+      (\mathbf V_{\mathrm w}+Tw,T),\\
+    R(T)&=\sum_{j=0}^{d-2}T^j
+      \bigl(\operatorname{pack}_j(\mathbf V)
+        +T\operatorname{pack}_j(\mathbf u)\bigr),\\
+    U(T)&=\Phi(T)+R(T).
+  \end{aligned}
+\]
+The coefficient of $T^d$ in $U$ is $P_{X,\boldsymbol\beta}(w)=0$
+when $X[i]=x$. Encode $U$ by its $d$ coefficients in ascending order, including zero
+coefficients. Compute
+\[
+  \Delta=H_2(c,X,\boldsymbol\beta,U),\qquad
+  o_{\mathrm V}\gets\mathsf{RVC}.\Open(\params_{\mathrm V},\aux_{\mathrm V},\Delta).
+\]
+Return $o=(U,o_{\mathrm V})$.
+
+\paragraph{$\Verify(\params,c,X,o)$.}
+Parse $c=(c_{\mathrm V},\delta)$ and $o=(U,o_{\mathrm V})$.
+Reject malformed encodings, including $\delta\notin\mathbb F_2^m$,
+$X\notin\M^n$ or a coefficient vector $U\notin\mathbb F^d$.
+Recompute $\boldsymbol\beta=H_1(c,X)$ and
+$\Delta=H_2(c,X,\boldsymbol\beta,U)$. Compute
+\[
+  \mathbf Q\gets\mathsf{RVC}.\Verify(\params_{\mathrm V},c_{\mathrm V},
+                                    \Delta,o_{\mathrm V})
+\]
+and reject if $\mathbf Q=\bot$. Set
+\[
+  \mathbf Q'_{\mathrm w}=\mathbf Q_{\mathrm w}+\Delta\delta,\qquad
+  B=\sum_{j=0}^{d-2}\Delta^j\operatorname{pack}_j(\mathbf Q).
+\]
+Accept if and only if
+\[
+  \widetilde P_{X,\boldsymbol\beta}(\mathbf Q'_{\mathrm w},\Delta)+B
+    =U(\Delta).
+\]
+
+\begin{proposition}[Perfect correctness]\label{prop:c1-correctness}
+If $\mathsf{RVC}$ is perfectly correct, then C1 is perfectly correct.
+\end{proposition}
+\begin{proof}
+Fix $w=x\parallel\operatorname{enc}(i)$ and $X\in\M^n$ with $X[i]=x$.
+Since $L_j(\operatorname{enc}(i))$ equals one for $j=i$ and zero
+otherwise, $P_{X,\boldsymbol\beta}(w)=0$ for every $\boldsymbol\beta$.
+By homogenization this is the coefficient of $T^d$ in $\Phi(T)$.
+Thus both $\Phi$ and $R$ have degree less than $d$, so the transmitted
+coefficients determine $U=\Phi+R$.
+
+For every $\Delta\in\mathcal C$, perfect correctness of $\mathsf{RVC}$
+(Definition~\ref{def:rvc-correctness}) gives
+$\mathbf Q=\mathbf V+\Delta\mathbf u$ with probability one. Hence
+\[
+  \mathbf Q'_{\mathrm w}
+  =\mathbf V_{\mathrm w}+\Delta(\mathbf u_{\mathrm w}+\delta)
+  =\mathbf V_{\mathrm w}+\Delta w.
+\]
+By linearity of packing over $\mathbb F$,
+\[
+  B=\sum_{j=0}^{d-2}\Delta^j
+    \bigl(\operatorname{pack}_j(\mathbf V)
+       +\Delta\operatorname{pack}_j(\mathbf u)\bigr)
+   =R(\Delta).
+\]
+Substitution into the verification equation gives
+\[
+  \widetilde P_{X,\boldsymbol\beta}(\mathbf Q'_{\mathrm w},\Delta)+B
+  =\Phi(\Delta)+R(\Delta)=U(\Delta).
+\]
+Thus the verifier accepts with probability one.
+\end{proof}
+
+\subsection{Index hiding}\label{sec:c1-hiding}
+
+\begin{lemma}[Polynomial masking]\label{lem:c1-masking}
+Let $d\geq 1$ and fix $\Delta,q_0,\ldots,q_{d-2}\in\mathbb F$.
+For independent uniform $r_0,\ldots,r_{d-2}\in\mathbb F$, set
+\[
+  R(T)=\sum_{j=0}^{d-2}T^j\bigl(q_j+(T-\Delta)r_j\bigr).
+\]
+If $\Phi_0,\Phi_1\in\mathbb F[T]$ have degree less than $d$ and
+$\Phi_0(\Delta)=\Phi_1(\Delta)$, then $\Phi_0+R$ and $\Phi_1+R$
+are identically distributed.
+\end{lemma}
+\begin{proof}
+For $d=1$ the two constants coincide. Otherwise write
+$\Phi_0-\Phi_1=(T-\Delta)P$ with $\deg P<d-1$.
+The polynomial $S(T)=\sum_{j=0}^{d-2}r_jT^j$ is uniform over the
+polynomials of degree less than $d-1$, so $S+P$ has the same law as $S$.
+The claim follows from
+\[
+  \Phi_0(T)+R(T)=\Phi_1(T)+\sum_{j=0}^{d-2}q_jT^j
+                   +(T-\Delta)(S(T)+P(T)).
+\]
+\end{proof}
+
+\begin{proposition}[Index hiding]\label{prop:c1-hiding}
+If $\mathsf{RVC}$ is perfectly correct and hiding, then C1 is index
+hiding in the classical random oracle model. For every PPT adversary
+$\mathcal A$ making at most $q_2$ distinct queries to $H_2$ before
+receiving the opening, there is a PPT adversary $\mathcal B$ such that
+\[
+  \mathsf{Adv}^{\mathsf{IH}}_{\mathsf{EC},\mathcal A}(\lambda,n)
+  \leq 2(q_2+1)\,
+  \mathsf{Adv}^{\mathsf{Hide}}_{\mathsf{RVC},\mathcal B}(\lambda,\ell).
+\]
+\end{proposition}
+\begin{proof}
+Given $(\params_{\mathrm V},c_{\mathrm V},\Delta,o_{\mathrm V},\mathbf u)$
+in Definition~\ref{def:rvc-hiding}, $\mathcal B$ computes
+\[
+  \mathbf Q=\mathsf{RVC}.\Verify(\params_{\mathrm V},c_{\mathrm V},
+    \Delta,o_{\mathrm V}),\qquad
+  \mathbf V=\mathbf Q-\Delta\mathbf u.
+\]
+It forwards queries to the underlying random oracles and simulates
+$H_1,H_2$ by lazy sampling. It chooses $J$ uniformly from
+$\{1,\ldots,q_2+1\}$ and uses $\Delta$ as the answer to the $J$-th
+distinct $H_2$ query, counting from the start of the experiment.
+Repeated queries always receive the same answer.
+
+The reduction runs $\mathcal A$ as in Definition~\ref{def:ec-ih}.
+For the two pairs chosen by $\mathcal A_1$, write
+$w_b=x_b\parallel\operatorname{enc}(i_b)$ for $b\in\{0,1\}$.
+It chooses a uniform bit $b$, sets $\delta=w_b+\mathbf u_{\mathrm w}$
+and gives $c=(c_{\mathrm V},\delta)$ to $\mathcal A_2$.
+If the returned $X$ is malformed or incompatible with either pair,
+$\mathcal B$ guesses uniformly. Otherwise it computes
+$\boldsymbol\beta,\Phi,R,U$ as in C1 using $w_b,\mathbf u,\mathbf V$
+and queries $H_2$ on $s^*=(c,X,\boldsymbol\beta,U)$.
+Let $J^*$ be the position of the first query on $s^*$, including this
+last query if fresh. If $J\ne J^*$, $\mathcal B$ guesses uniformly.
+Otherwise it gives $(U,o_{\mathrm V})$ to $\mathcal A_3$, continues
+the same oracle simulation and guesses that $\mathbf u$ is genuine
+exactly when $\mathcal A_3$ guesses $b$ correctly.
+
+\paragraph{Genuine vector.}
+Perfect correctness recovers the original $\mathbf V$. Thus the pair
+$(\mathbf u,\mathbf V)$ used before opening is independent of $\Delta$
+given the public parameters. Equivalently, sample an ordinary C1
+execution and an independent $J$, using the $J$-th fresh $H_2$ answer
+as the RVC challenge. The RVC opening can be sampled when needed since
+it uses the same underlying oracles and fresh coins. For every compatible
+execution, exactly one choice of $J$ selects the target query, and then
+the opening has the honest distribution. Incompatible executions
+contribute zero bias in both games. Writing $G$ for the event that
+$\mathcal B$ guesses genuine and $p$ for the success probability of
+$\mathcal A$ in the index-hiding experiment, we obtain
+\[
+  \Pr[G\mid\text{genuine}]=\tfrac12+(p-\tfrac12)/(q_2+1).
+\]
+
+\paragraph{Independent vector.}
+Fix the underlying oracles, the RVC parameters, commitment, challenge
+and opening, the guess $J$, the simulated oracle answer sequences and
+the random tape of $\mathcal A$. The vector $\mathbf u$ is still uniform.
+The correction $\delta$ is uniform independently of $b$. Conditioning
+also on $\delta$ fixes the view through the choice of $X$ and hence
+fixes $\boldsymbol\beta$ for a compatible $X$. The remaining blocks
+of $\mathbf u$ are still independent and uniform.
+
+For either bit $b$, the corresponding polynomial $\Phi_b$ has degree
+less than $d$ by compatibility and satisfies
+\[
+  \Phi_b(\Delta)=\widetilde P_{X,\boldsymbol\beta}
+    (\mathbf Q_{\mathrm w}+\Delta\delta,\Delta),
+\]
+since $\mathbf V_{\mathrm w}+\Delta w_b
+=\mathbf Q_{\mathrm w}+\Delta\delta$ in characteristic two.
+Set $q_j=\operatorname{pack}_j(\mathbf Q)$ and
+$r_j=\operatorname{pack}_j(\mathbf u)$. Packing in the fixed basis
+makes the $r_j$ independent uniform field elements, and
+$\operatorname{pack}_j(\mathbf V)=q_j-\Delta r_j$.
+Thus $R$ has the form in Lemma~\ref{lem:c1-masking}, so
+$U=\Phi_b+R$ has the same distribution for either bit.
+Consequently the joint distribution of the target position $J^*$
+and the view on a matching guess is independent of $b$.
+Hence $\Pr[G\mid\text{independent}]=1/2$, regardless of the probability
+of a match. The advantage of $\mathcal B$ is half the absolute difference
+of the two probabilities, giving the stated bound.
+\end{proof}
+
 \end{document}
